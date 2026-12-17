@@ -1,15 +1,85 @@
+--Creacion de tablas
+DROP DATABASE IF EXISTS tienda_informatica; 
+CREATE DATABASE tienda_informatica CHARACTER SET utf8mb4 COLLATE 
+utf8mb4_unicode_ci; 
+USE tienda_informatica; 
+ 
+CREATE TABLE fabricantes ( 
+    id INT PRIMARY KEY, 
+    nombre VARCHAR(100) NOT NULL UNIQUE, 
+    pais VARCHAR(100) NOT NULL 
+); 
+ 
+CREATE TABLE articulos ( 
+    id INT PRIMARY KEY, 
+    nombre VARCHAR(150) NOT NULL, 
+    precio DECIMAL(10, 2) NOT NULL, 
+    fabricante_id INT NOT NULL, 
+    CONSTRAINT fk_articulos_fabricantes  
+        FOREIGN KEY (fabricante_id) REFERENCES fabricantes(id) 
+        ON DELETE CASCADE ON UPDATE CASCADE 
+); 
+ 
+CREATE TABLE tecnicos ( 
+    id INT PRIMARY KEY, 
+    nombre VARCHAR(100) NOT NULL, 
+    especialidad VARCHAR(100) NOT NULL, 
+    salario DECIMAL(10, 2) NOT NULL 
+); 
+ 
+CREATE TABLE reparaciones ( 
+    id INT PRIMARY KEY, 
+    descripcion_averia VARCHAR(255) NOT NULL, 
+    coste_reparacion DECIMAL(10, 2) NOT NULL, 
+    tecnico_id INT NOT NULL, 
+    CONSTRAINT fk_reparaciones_tecnicos  
+        FOREIGN KEY (tecnico_id) REFERENCES tecnicos(id) 
+        ON DELETE CASCADE ON UPDATE CASCADE 
+);
+
+--Insertar datos
+INSERT INTO fabricantes (id, nombre, pais) VALUES 
+(1, 'Kingston', 'Estados Unidos'), 
+(2, 'Asus', 'Taiwán'), 
+(3, 'Samsung', 'Corea del Sur'), 
+(4, 'Logitech', 'Suiza'), 
+(5, 'Intel', 'Estados Unidos'); 
+ 
+INSERT INTO articulos (id, nombre, precio, fabricante_id) VALUES 
+(1, 'Memoria RAM 16GB DDR4', 45.50, 1), 
+(2, 'SSD NVMe 1TB', 79.99, 1), 
+(3, 'Placa Base ROG Strix', 185.00, 2), 
+(4, 'Monitor 27" IPS 144Hz', 249.00, 2), 
+(5, 'Monitor 32" Curved', 320.00, 3), 
+(6, 'Ratón Óptico Inalámbrico', 29.99, 4), 
+(7, 'Teclado Mecánico RGB', 89.90, 4), 
+(8, 'Procesador Core i7', 310.00, 5); 
+ 
+INSERT INTO tecnicos (id, nombre, especialidad, salario) VALUES 
+(1, 'Carlos Pérez', 'Hardware', 1800.00), 
+(2, 'Ana Gómez', 'Redes y Servidores', 2100.00), 
+(3, 'Luis Martínez', 'Portátiles', 1650.00), 
+(4, 'Marta Ruiz', 'Movilidad y Tablets', 1750.00); 
+ 
+INSERT INTO reparaciones (id, descripcion_averia, 
+coste_reparacion, tecnico_id) VALUES 
+(1, 'Sustitución de pantalla rota', 120.50, 3), 
+(2, 'Cambio de fuente de alimentación', 65.00, 1), 
+(3, 'Recuperación de datos en disco dañado', 150.00, 2), 
+(4, 'Limpieza interna y cambio de pasta térmica', 45.00, 1), 
+(5, 'Sustitución de conector de carga', 50.00, 3), 
+(6, 'Ampliación de RAM y formateo', 80.00, 4);
+
+
 -- Hugo Lucena Mariscal 
 -- Batería de consultas 1 (Sin JOIN)
 -- CONSULTA 1
 -- Muestra el nombre y el precio de aquellos artículos que sean, exactamente, el
 -- artículo más caro de su respectivo fabricante.
-SELECT nombre, precio
-FROM articulos a 
-WHERE precio = (
-    SELECT MAX(precio)
-    FROM articulos a2
-    WHERE a2.fabricante_id = a.fabricante_id
-)
+SELECT a.nombre, a.precio
+FROM articulos a
+JOIN fabricantes f ON a.fabricante_id = f.id
+WHERE a.precio = (SELECT MAX(precio) FROM articulos WHERE fabricante_id = f.id);
 
 -- CONSULTA 2
 -- Muestra el nombre de los fabricantes que no tienen ningún artículo con un precio inferior o igual a la media general de precios de toda la tienda.
@@ -63,8 +133,7 @@ WHERE (
 
 
 -- CONSULTA 7
--- Muestra el nombre y el salario de los técnicos cuyo salario sea inferior a la media salarial de su propia especialidad.
--- salarial de su especialidad
+-- Muestra el nombre y el salario de los técnicos cuyo salario sea inferior a la media salarial de su propia especialidad. salarial de su especialidad
 SELECT nombre, salario
 FROM tecnicos t
 WHERE salario < (
@@ -205,3 +274,55 @@ WHERE r.coste_reparacion = (
     FROM reparaciones r2
     WHERE r2.tecnico_id = t.id
 );
+
+--Ejemplos de UPDATE 
+-- 1. Actualizar un solo campo (rebajar el 'SSD NVMe 1TB' de 79.99 a 74.99)
+UPDATE articulos
+SET precio = 74.99
+WHERE id = 2;
+
+-- 2. Actualizar varias columnas a la vez (ascenso y subida de sueldo a Luis Martínez)
+UPDATE tecnicos
+SET especialidad = 'Portátiles y Microsoldadura', salario = 1850.00
+WHERE id = 3;
+
+-- 3. Actualizar con cálculo matemático y filtro múltiple (subir 10% los productos de Asus)
+UPDATE articulos
+SET precio = precio * 1.10
+WHERE fabricante_id = 2;
+
+-- 4. Aprovechar ON UPDATE CASCADE (cambiar el ID de Logitech de 4 a 40)
+UPDATE fabricantes
+SET id = 40
+WHERE id = 4;
+
+--Crear usuarios y permisos
+-- 1. Crear usuario para un técnico de taller (solo conexión local)
+CREATE USER 'tecnico_taller'@'localhost' IDENTIFIED BY 'Taller2026#';
+
+-- Permitirle consultar el catálogo de artículos, pero no modificar precios
+GRANT SELECT ON tienda_informatica.articulos TO 'tecnico_taller'@'localhost';
+
+-- Permitirle ver, registrar y actualizar reparaciones (sin acceso a la tabla 'tecnicos' ni a los salarios)
+GRANT SELECT, INSERT, UPDATE ON tienda_informatica.reparaciones TO 'tecnico_taller'@'localhost';
+
+-- 2. Crear usuario encargado con control total sobre toda la base de datos
+CREATE USER 'encargado'@'localhost' IDENTIFIED BY 'AdminTienda2026!';
+GRANT ALL PRIVILEGES ON tienda_informatica.* TO 'encargado'@'localhost';
+
+-- Comprobar qué permisos tiene activos un usuario
+SHOW GRANTS FOR 'tecnico_taller'@'localhost';
+
+--Quitar permisos o borrar usuarios
+-- Quitarle al técnico el permiso de registrar nuevas reparaciones
+REVOKE INSERT ON tienda_informatica.reparaciones FROM 'tecnico_taller'@'localhost';
+
+-- Eliminar el usuario por completo
+DROP USER 'tecnico_taller'@'localhost'; 
+
+--Una vista
+CREATE VIEW v_articulos_gama_baja AS 
+	SELECT *
+    FROM articulos
+	WHERE precio <= 50.00
+    WITH CHECK OPTION;
